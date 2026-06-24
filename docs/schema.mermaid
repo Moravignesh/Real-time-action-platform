@@ -1,0 +1,68 @@
+erDiagram
+    users {
+        UUID id PK
+        VARCHAR username UK
+        VARCHAR email UK
+        VARCHAR hashed_password
+        VARCHAR full_name
+        ENUM role "admin | user"
+        BOOLEAN is_active
+        BOOLEAN is_suspended
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+
+    auctions {
+        UUID id PK
+        VARCHAR title
+        TEXT description
+        NUMERIC starting_price
+        NUMERIC current_price
+        TIMESTAMP start_time
+        TIMESTAMP end_time
+        ENUM category "electronics | fashion | art | vehicles | real_estate | collectibles | jewelry | sports | other"
+        ENUM status "draft | active | completed | cancelled | suspended"
+        UUID creator_id FK
+        BOOLEAN is_featured
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+
+    bids {
+        UUID id PK
+        UUID auction_id FK
+        UUID bidder_id FK
+        NUMERIC amount
+        BOOLEAN is_auto
+        TIMESTAMP timestamp
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+
+    auction_winners {
+        UUID id PK
+        UUID auction_id FK
+        UUID winner_id FK
+        NUMERIC winning_bid
+        TIMESTAMP completion_time
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+
+    auto_bids {
+        UUID id PK
+        UUID auction_id FK
+        UUID user_id FK
+        NUMERIC max_amount
+        BOOLEAN is_active
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+
+    users ||--o{ auctions : "creates"
+    users ||--o{ bids : "places"
+    users ||--o{ auction_winners : "wins"
+    users ||--o{ auto_bids : "sets"
+    auctions ||--o{ bids : "receives"
+    auctions ||--o| auction_winners : "has"
+    auctions ||--o{ auto_bids : "has"

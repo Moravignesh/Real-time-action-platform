@@ -1,0 +1,53 @@
+sequenceDiagram
+    participant CA as Client A (Bidder)
+    participant CB as Client B (Viewer)
+    participant WS as WebSocket Server
+    participant DB as PostgreSQL
+    participant SCH as APScheduler
+
+    Note over CA,SCH: CONNECTION PHASE
+    CA->>WS: ws://host/ws/auction/{id}?token=JWT
+    WS->>WS: Validate JWT token
+    WS->>DB: Fetch auction state
+    WS-->>CA: {type: "auction_state", current_price: 100, viewers: 1}
+
+    CB->>WS: ws://host/ws/auction/{id}
+    WS-->>CB: {type: "auction_state", current_price: 100, viewers: 2}
+
+    Note over CA,SCH: BIDDING PHASE
+    CA->>WS: {type: "place_bid", amount: 150}
+    WS->>WS: Validate: amount > current_price?
+    WS->>WS: Validate: not own auction?
+    WS->>DB: INSERT bid(amount=150)
+    WS->>DB: UPDATE auction SET current_price=150
+    WS->>DB: Check auto_bids for other users
+    WS-->>CA: {type: "new_bid", bidder: "alice", amount: 150}
+    WS-->>CB: {type: "new_bid", bidder: "alice", amount: 150}
+
+    Note over CA,SCH: AUTO-BID TRIGGERED
+    WS->>DB: Found auto_bid: bob, max=200
+    WS->>DB: INSERT bid(amount=151, is_auto=true)
+    WS->>DB: UPDATE auction SET current_price=151
+    WS-->>CA: {type: "new_bid", bidder: "bob", amount: 151, is_auto: true}
+    WS-->>CB: {type: "new_bid", bidder: "bob", amount: 151, is_auto: true}
+    WS-->>CA: {type: "outbid", new_amount: 151}
+
+    Note over CA,SCH: ENDING SOON (< 5 mins)
+    SCH->>WS: check_ending_soon_auctions()
+    WS-->>CA: {type: "auction_ending_soon", end_time: "..."}
+    WS-->>CB: {type: "auction_ending_soon", end_time: "..."}
+
+    Note over CA,SCH: AUCTION COMPLETION
+    SCH->>DB: Find auctions where end_time <= now
+    SCH->>DB: SELECT highest bid → bob, 151
+    SCH->>DB: INSERT auction_winners
+    SCH->>DB: UPDATE auction SET status=completed
+    SCH->>WS: broadcast auction_ended
+    WS-->>CA: {type: "auction_ended", winner_id: "bob", winning_bid: 151}
+    WS-->>CB: {type: "auction_ended", winner_id: "bob", winning_bid: 151}
+    WS-->>CB: {type: "auction_won", message: "Congratulations!"}
+
+    Note over CA,SCH: DISCONNECTION
+    CA->>WS: disconnect
+    WS->>WS: Remove from room
+    WS-->>CB: {type: "user_left", viewers: 1}
